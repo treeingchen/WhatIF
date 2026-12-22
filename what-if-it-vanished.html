@@ -292,7 +292,7 @@ const DEFAULT_DATA = {
   cityEffects: {
     skyColor: '#1d2f55', fogDensity: 0.008, powerGrid: 0.8, trafficSpeed: 1.0, buildingTilt: 0.0,
     waterLevel: 0.0, particleType: 'none', streetStatus: '晚上七點，車流穩定，便利商店的門鈴響個不停',
-    cityVisible: true, buildingsVisible: true, trafficVisible: true, zeroGravity: false
+    cityVisible: true, buildingsVisible: true, trafficVisible: true, zeroGravity: false, frictionless: false
   },
   stats: { temperatureDelta: '±0°C', ecosystemHealth: '100%', humanImpact: '一切如常（也就是有點累）' },
   funFact: '地球自轉一圈其實是 23 小時 56 分 4 秒，多出來的 4 分鐘是因為它同時在繞太陽公轉。'
@@ -321,6 +321,7 @@ const PRESETS = [
         ]
       },
       cityEffects: {
+        frictionless: true,
         skyColor: '#5a4630', fogDensity: 0.04, powerGrid: 0.35, trafficSpeed: 2.6, buildingTilt: 0.45,
         waterLevel: 0.04, particleType: 'dust',
         streetStatus: '所有車都在滑，沒有一台停得下來，鞋帶也自己鬆開了'
@@ -566,7 +567,7 @@ const STREET_LINES = [
 /* ---------- 新增欄位的預設值（讓每份資料都完整符合結構） ---------- */
 const VISUAL_DEFAULTS = { grayscale: 0, wireframeMode: false, pixelateLevel: 0, timeScale: 1.0, screenShake: 0, bloomGlow: 0, invertColors: false };
 const GLOBE_FLAG_DEFAULTS = { globeVisible: true, atmosphereVisible: true, oceanVisible: true, landVisible: true, sunlightIntensity: 1.0 };
-const CITY_FLAG_DEFAULTS = { cityVisible: true, buildingsVisible: true, trafficVisible: true, treesVisible: true, roadVisible: true, zeroGravity: false, meltingEffect: false, buildingScaleY: 1.0 };
+const CITY_FLAG_DEFAULTS = { cityVisible: true, buildingsVisible: true, trafficVisible: true, treesVisible: true, roadVisible: true, zeroGravity: false, frictionless: false, meltingEffect: false, buildingScaleY: 1.0 };
 // 沒有指定 forestEffects 時，依生態健康度推估森林狀態
 function deriveForest(d) {
   const eco = parseFloat(d && d.stats && d.stats.ecosystemHealth);
@@ -1529,6 +1530,7 @@ JSON 必須完全符合以下結構與範圍：
     "buildingsVisible": true/false（建築物消失時 false）,
     "trafficVisible": true/false（車輛消失時 false）,
     "zeroGravity": true/false（失去重力、物體漂浮時 true）,
+    "frictionless": true/false（摩擦力消失、地面變得像冰一樣滑時 true：樹木與家具會滑動、倒下）,
     "treesVisible": true/false（城市裡的行道樹與公園綠地消失時 false）,
     "roadVisible": true/false（道路消失、只剩泥土時 false）,
     "meltingEffect": true/false（高溫融化、建築歪斜下沉時 true）,
@@ -1570,7 +1572,7 @@ JSON 必須完全符合以下結構與範圍：
 
 推演原則：
 - 所有數值都要符合這樣東西消失的真實後果；與它無關的效果維持正常值，不要為了戲劇效果亂改。
-- 只有真的消失的東西才把對應的 Visible 開關設為 false。例如：車子消失 → trafficVisible:false；人類消失 → trafficSpeed 0、powerGrid 約 0.05、ecosystemHealth 超過 100%；太陽消失 → sunlightIntensity 0、skyColor #000000、particleType snow；重力消失 → zeroGravity true；空氣消失 → atmosphereVisible false、cloudOpacity 0；水消失 → oceanVisible false、particleType dust；陸地消失 → landVisible false、waterLevel 1、forestVisible false。
+- 只有真的消失的東西才把對應的 Visible 開關設為 false。例如：車子消失 → trafficVisible:false；人類消失 → trafficSpeed 0、powerGrid 約 0.05、ecosystemHealth 超過 100%；太陽消失 → sunlightIntensity 0、skyColor #000000、particleType snow；重力消失 → zeroGravity true；摩擦力消失 → frictionless true；空氣消失 → atmosphereVisible false、cloudOpacity 0；水消失 → oceanVisible false、particleType dust；陸地消失 → landVisible false、waterLevel 1、forestVisible false。
 - 小東西（例如某種食物、某個習慣）就讓城市與森林幾乎正常，只用 streetStatus、natureStatus 和文字表現影響。
 - 森林要依生態影響調整：蜜蜂消失 → wildlifeCount 0、flowersVisible false、foliageHealth 約 0.35；人類消失 → 森林 foliageHealth 1、wildlifeCount 1；植物消失 → treeScale 0、foliageHealth 0。
 - 若輸入的是真實人物（政治人物、企業家、藝人等）：只描述其職位、作品與影響力空缺造成的社會連鎖反應（例如選舉、政策、產業、新聞版面），保持中立、不選邊站；不捏造言論或事實；不使用死亡、暗殺、暴力或羞辱性的描述，「消失」只代表從世界上不存在。
@@ -1699,11 +1701,15 @@ async function askGemini(item) {
       }
     }
     if (!res.ok) {
+      // 把 Google 回傳的錯誤原文一起顯示，方便判斷是額度、地區還是伺服器問題
+      let gmsg = '';
+      try { const ej = await res.json(); gmsg = String((ej && ej.error && (ej.error.status || ej.error.message)) || '').slice(0, 60); } catch (e) { }
       aiNote = res.status === 404 ? `找不到 Gemini 模型「${model}」，請到 AI 設定修改`
         : res.status === 429 ? 'Gemini 額度用完或請求太頻繁'
         : (res.status === 503 || res.status === 500) ? 'Gemini 伺服器忙碌中，請稍後再試'
         : (res.status === 400 || res.status === 401 || res.status === 403) ? 'Gemini Key 無效或沒有權限'
         : `Gemini 錯誤（${res.status}）`;
+      aiNote += `｜${model}${gmsg ? '：' + gmsg : ''}`;
       return null;
     }
     const j = await res.json();
@@ -1778,6 +1784,7 @@ function normalizeData(raw) {
       buildingsVisible: bool(c.buildingsVisible, true),
       trafficVisible: bool(c.trafficVisible, true),
       zeroGravity: bool(c.zeroGravity, false),
+      frictionless: bool(c.frictionless, false),
       treesVisible: bool(c.treesVisible, true),
       roadVisible: bool(c.roadVisible, true),
       meltingEffect: bool(c.meltingEffect, false),
@@ -2436,7 +2443,7 @@ const forest = {};
   const wMat = new THREE.PointsMaterial({ size: 1.1, map: DOT, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
   const wild = new THREE.Points(wGeo, wMat); wild.frustumCulled = false; root.add(wild);
 
-  Object.assign(forest, { scene, cam, orbit, root, stars, hemi, dir, skyMat: city.skyMat, groundMat, outerMat, water, waterGeo, waterBase, waterMat,
+  Object.assign(forest, { height, scene, cam, orbit, root, stars, hemi, dir, skyMat: city.skyMat, groundMat, outerMat, water, waterGeo, waterBase, waterMat,
     trees, trunkMat, coniferMat, broadMatA, broadMatB, flowers, bloom, stem, FN, bugs, wGeo, wPos, wCol, WN, wMat, height });
 }
 
@@ -2514,8 +2521,9 @@ const room = {};
 
   /* ---- 家具（furnitureVisible、無重力漂浮、摩擦力滑向牆角、地震搖晃） ---- */
   const furn = [], clutter = [];
-  const addFurn = (o, slide, slideRot, hover, key) => {
-    furn.push({ o, key, hx: o.position.x, hy: o.position.y, hz: o.position.z, ry: o.rotation.y, sx: slide[0], sz: slide[1], sr: slideRot, vt: rr() * 0.7,
+  // tp = [朝哪個方向倒 dx, dz, 倒下角度, 倒下時抬高（避免陷進地板）]
+  const addFurn = (o, slide, slideRot, hover, key, tp) => {
+    furn.push({ o, key, tp, hx: o.position.x, hy: o.position.y, hz: o.position.z, ry: o.rotation.y, sx: slide[0], sz: slide[1], sr: slideRot, vt: rr() * 0.7,
       lift: 0, hover, fa: 0, spinRate: 0.08 + rr() * 0.2, axA: rr() * Math.PI * 2, ph: rr() * 10 });
     root.add(o); return o;
   };
@@ -2536,7 +2544,7 @@ const room = {};
   const shadeMat = L('#ffe7b8', { emissive: new THREE.Color('#ffb84a'), emissiveIntensity: 1, side: THREE.DoubleSide });
   const shade = cyl(0.17, 0.3, 0.32, shadeMat, 0, 1.25, 0, stand, 16); shade.material = shadeMat;
   const lampLight = new THREE.PointLight(0xffc070, 0.8, 7, 1); lampLight.position.set(0, 1.2, 0.3); stand.add(lampLight);
-  addFurn(stand, [-0.2, 0.9], 0.4, 2.2);
+  addFurn(stand, [-0.2, 0.9], 0.4, 2.2, undefined, [0, 1, Math.PI / 2, 0.4]);
   // 書桌（deskGroup）與電腦（computerGroup：螢幕、鍵盤、手機、主機）分開，才能各自消失
   const desk = new THREE.Group(); desk.position.set(2.3, 0, -4.35);
   const deskGroup = new THREE.Group(); desk.add(deskGroup);
@@ -2571,7 +2579,7 @@ const room = {};
   box(0.75, 0.08, 0.75, L('#3c6e8f'), 0, 0.6, 0, chair); box(0.75, 0.85, 0.08, L('#3c6e8f'), 0, 1.06, 0.36, chair);
   [[-0.32, -0.32], [0.32, -0.32], [-0.32, 0.32], [0.32, 0.32]].forEach(([x, z]) => cyl(0.03, 0.03, 0.58, L('#555'), x, 0.29, z, chair, 6));
   const chairGroup = chair;
-  addFurn(chair, [-2.4, 1.2], 0.9, 2.6, 'chair');
+  addFurn(chair, [-2.4, 1.2], 0.9, 2.6, 'chair', [0.3, 1, 1.45, 0.38]);
   // 書櫃（左牆）
   const shelf = new THREE.Group(); shelf.position.set(-4.5, 0, 2.6);
   box(0.06, 3.0, 2.2, woodDark, -0.42, 1.5, 0, shelf);
@@ -2579,7 +2587,7 @@ const room = {};
   [0.05, 0.8, 1.55, 2.3, 2.97].forEach(y => box(0.9, 0.06, 2.14, wood, 0, y, 0, shelf));
   const BOOKC = ['#c0392b', '#2e86de', '#f1c40f', '#27ae60', '#8e44ad', '#e67e22', '#ecf0f1', '#34495e'];
   [0.08, 0.83, 1.58, 2.33].forEach(y => { let z = -0.98; while (z < 0.9) { const t = 0.07 + rr() * 0.08, bh = 0.4 + rr() * 0.22; if (rr() < 0.85) box(0.55, bh, t, L(BOOKC[Math.floor(rr() * BOOKC.length)]), 0.1, y + bh / 2, z + t / 2, shelf); z += t + 0.012; } });
-  addFurn(shelf, [0.25, 1.6], -0.15, 1.8);
+  addFurn(shelf, [0.25, 1.6], -0.15, 1.8, undefined, [1, 0, Math.PI / 2, 0.45]);
   // 室內盆栽（plantHealth）
   const plant = new THREE.Group(); plant.position.set(4.3, 0, -4.2);
   cyl(0.38, 0.28, 0.6, L('#c4673f'), 0, 0.3, 0, plant); cyl(0.34, 0.34, 0.04, L('#4a3324'), 0, 0.58, 0, plant);
@@ -2593,7 +2601,7 @@ const room = {};
     plantLeaves.push({ m: lf, a, tilt, s: lf.scale.y });
   }
   const plantGroup = plant;
-  addFurn(plant, [0, 0], 0, 2.0, 'plant');
+  addFurn(plant, [-0.6, 0.9], 0, 2.0, 'plant', [-1, 0.25, 1.4, 0.3]);
 
   /* ---- 雜物（messLevel：桌上的書與馬克杯會散落一地，雜亂時多出咖啡杯、紙張與衣物） ---- */
   const mugGeo = new THREE.CylinderGeometry(0.1, 0.085, 0.2, 14), handleGeo = new THREE.TorusGeometry(0.06, 0.018, 6, 12);
@@ -2722,17 +2730,17 @@ const target = {
   // 第三批：全域視覺效果、城市新開關、森林
   ts: 1, pix: 0, shake: 0, trees: 1, road: 1, melt: 0, bsy: 1, forest: 1, foliage: 1, wild: 1, tscale: 1, flowers: 1,
   // 第四批：房間視角
-  room: 1, lights: 1, elec: 1, mess: 0.1, furn: 1, plant: 1, resVis: 1, resAct: 'work', veg: 1,
+  room: 1, lights: 1, elec: 1, mess: 0.1, furn: 1, plant: 1, resVis: 1, resAct: 'work', veg: 1, fric: 0,
   items: { bed: 1, desk: 1, chair: 1, computer: 1, window: 1, plant: 1 }   // 單件家具開關
 };
 const cur = {
   atmo: new THREE.Color('#4da6ff'), spin: 1, sky: new THREE.Color('#1d2f55'), fog: 0.008, power: 0.8, traffic: 1, tilt: 0, water: 0, eco: 1,
   globe: 1, atmoVis: 1, ocean: 1, land: 1, sun: 1, city: 1, bld: 1, trafVis: 1, grav: 0, cloud: 0.65,
   ts: 1, pix: 0, shake: 0, trees: 1, road: 1, melt: 0, bsy: 1, forest: 1, foliage: 1, wild: 1, tscale: 1, flowers: 1,
-  room: 1, lights: 1, elec: 1, mess: 0.1, furn: 1, plant: 1, resVis: 1, veg: 1,
+  room: 1, lights: 1, elec: 1, mess: 0.1, furn: 1, plant: 1, resVis: 1, veg: 1, fric: 0,
   items: { bed: 1, desk: 1, chair: 1, computer: 1, window: 1, plant: 1 }
 };
-const EXTRA_KEYS = ['ts', 'pix', 'shake', 'trees', 'road', 'melt', 'bsy', 'forest', 'foliage', 'wild', 'tscale', 'flowers', 'room', 'lights', 'elec', 'mess', 'furn', 'plant', 'resVis', 'veg'];
+const EXTRA_KEYS = ['ts', 'pix', 'shake', 'trees', 'road', 'melt', 'bsy', 'forest', 'foliage', 'wild', 'tscale', 'flowers', 'room', 'lights', 'elec', 'mess', 'furn', 'plant', 'resVis', 'veg', 'fric'];
 const PARK_BARE = new THREE.Color('#6b5a44'), OUT_ASPH = new THREE.Color('#15181d'), OUT_DIRT = new THREE.Color('#3b3526');
 const FLAG_KEYS = ['globe', 'atmoVis', 'ocean', 'land', 'sun', 'city', 'bld', 'trafVis', 'grav'];
 const PARK_GREEN = new THREE.Color('#2f7a3a'), PARK_DEAD = new THREE.Color('#8a8a6a');
@@ -2795,6 +2803,7 @@ function applySimulation(data, source) {
   target.bld = c.buildingsVisible ? 1 : 0;
   target.trafVis = c.trafficVisible ? 1 : 0;
   target.grav = c.zeroGravity ? 1 : 0;
+  target.fric = c.frictionless ? 1 : 0;
   const eco = parseFloat(d.stats.ecosystemHealth);
   target.eco = Number.isFinite(eco) ? clamp(eco / 100, 0, 1.6) : 1;
   if (c.particleType === 'sparkle' && particleState.cur === 'sparkle') particleState.base.copy(target.atmo);
@@ -2981,6 +2990,7 @@ function frame() {
   ['trees', 'road', 'forest', 'flowers'].forEach(key => { cur[key] += (target[key] - cur[key]) * kf; });
   ['foliage', 'wild', 'tscale'].forEach(key => { cur[key] += (target[key] - cur[key]) * k * 0.8; });
   ['room', 'furn', 'resVis'].forEach(key => { cur[key] += (target[key] - cur[key]) * kf; });
+  cur.fric += (target.fric - cur.fric) * (1 - Math.exp(-dt * 0.9));   // 摩擦力：慢慢滑開、一棵棵倒下
   ROOM_ITEMS.forEach(key => { cur.items[key] += (target.items[key] - cur.items[key]) * kf; });
   ['lights', 'elec'].forEach(key => { cur[key] += (target[key] - cur[key]) * Math.min(1, k * 1.6); });
   cur.mess += (target.mess - cur.mess) * k * 0.7;
@@ -3169,9 +3179,14 @@ function updateCity(dt, t, rdt) {
     l.m.scale.set(l.s * 1.3 * g, l.s * 1.6 * g, l.s * 1.3 * g);
     l.m.position.y = l.y + lush * l.s * 0.8 + l.lift + fl;
     l.tr.scale.y = Math.max(0.01, vis);
-    l.tr.position.y = 0.4 + 0.7 * vis + l.lift + fl;
-    l.m.rotation.x = l.tr.rotation.x = Math.cos(l.axA) * l.fa;
-    l.m.rotation.z = l.tr.rotation.z = Math.sin(l.axA) * l.fa;
+    // 以樹根為支點：滑動 + 倒下（摩擦力）與漂浮翻滾（無重力）
+    if (l.bx === undefined) { l.bx = l.tr.position.x; l.bz = l.tr.position.z; const a = l.ph * 2.7; l.dx = Math.cos(a); l.dz = Math.sin(a); l.dist = 0.8 + l.vt * 2.5; l.maxA = l.vt < 0.2 ? 0.3 : 1.4; }
+    const fk = fallK(l, cur.fric), sk = smooth(0, 0.7, cur.fric);
+    const bx = l.bx + l.dx * l.dist * sk, bz = l.bz + l.dz * l.dist * sk, by = 0.4 + l.lift + fl;
+    toppleQuat(l.tr.quaternion, l.dx, l.dz, l.maxA * fk, l.fa, l.axA, 0);
+    l.m.quaternion.copy(l.tr.quaternion);
+    tmpV.set(0, 0.7 * vis, 0).applyQuaternion(l.tr.quaternion); l.tr.position.set(bx + tmpV.x, by + tmpV.y, bz + tmpV.z);
+    tmpV.set(0, l.m.position.y - by, 0).applyQuaternion(l.tr.quaternion); l.m.position.set(bx + tmpV.x, by + tmpV.y, bz + tmpV.z);
   });
 
   /* 道路：roadVisible = false 時淡出成泥土與草地 */
@@ -3233,6 +3248,17 @@ function healthColor(out, key, h) {
 const ICE = new THREE.Color('#d8ecff'), STREAM = new THREE.Color('#3a8fd0');
 const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(), tmpP = new THREE.Vector3();
 
+// 物體以底部為支點，朝水平方向 (dx, dz) 倒下 a 弧度；再疊上無重力翻滾與原本的朝向
+const Q_UP = new THREE.Vector3(0, 1, 0), qA = new THREE.Quaternion(), qB = new THREE.Quaternion(), vAx = new THREE.Vector3();
+function toppleQuat(out, dx, dz, a, fa, axA, yaw) {
+  qA.setFromAxisAngle(vAx.set(dz, 0, -dx).normalize(), a);
+  qB.setFromAxisAngle(vAx.set(Math.cos(axA), 0, Math.sin(axA)).normalize(), fa); qA.multiply(qB);
+  qB.setFromAxisAngle(Q_UP, yaw || 0); qA.multiply(qB);
+  return out.copy(qA);
+}
+// 每個物件的倒下進度：依 vt 錯開時間，有些先滑、有些後倒；約三成只是傾斜
+const fallK = (o, fr) => smooth(0.15 + o.vt * 0.5, 0.45 + o.vt * 0.5, fr);
+
 function updateForest(dt, t) {
   const F = forest;
   const fp = cur.forest;
@@ -3272,8 +3298,13 @@ function updateForest(dt, t) {
     tr.crown.scale.setScalar(Math.max(0.001, crownK));
     tr.crown.rotation.z = Math.sin(t * 1.3 + tr.ph) * 0.035 * sway;
     tr.crown.rotation.x = Math.cos(t * 1.1 + tr.ph) * 0.025 * sway;
-    tr.g.position.y = tr.y + tr.lift + (cur.grav > 0.01 ? Math.sin(t * 0.6 + tr.ph) * cur.grav * 0.8 : 0);
-    tr.g.rotation.x = Math.cos(tr.axA) * tr.fa; tr.g.rotation.z = Math.sin(tr.axA) * tr.fa;
+    // 摩擦力消失：沿著坡往外滑，接著連根倒下
+    if (tr.yaw === undefined) { tr.yaw = tr.g.rotation.y; const a = tr.ph * 2.3; tr.dx = Math.cos(a); tr.dz = Math.sin(a); tr.dist = 1.5 + tr.vt * 4.5; tr.maxA = tr.vt < 0.3 ? 0.35 : 1.35 + tr.vt * 0.2; }
+    const fk = fallK(tr, cur.fric), sk = smooth(0, 0.7, cur.fric);
+    const px = tr.x + tr.dx * tr.dist * sk, pz = tr.z + tr.dz * tr.dist * sk;
+    const gy = sk > 0.001 ? F.height(px, pz) - 0.1 : tr.y;
+    tr.g.position.set(px, gy + tr.lift + (cur.grav > 0.01 ? Math.sin(t * 0.6 + tr.ph) * cur.grav * 0.8 : 0), pz);
+    toppleQuat(tr.g.quaternion, tr.dx, tr.dz, tr.maxA * fk, tr.fa, tr.axA, tr.yaw);
   });
 
   /* 花朵：flowersVisible */
@@ -3378,7 +3409,8 @@ function updateRoom(dt, t) {
   R.plantLeaves.forEach(l => { l.m.rotation.set(0, l.a, 0); l.m.rotateX(l.tilt + (1 - ph) * 0.9 + Math.sin(t * 1.2 + l.a) * 0.03); l.m.scale.y = l.s * (0.55 + 0.45 * ph); });
 
   /* 家具 */
-  const slideK = smooth(0.88, 1, cur.mess), shk = cur.shake;
+  // 摩擦力消失（frictionless）或極度凌亂：家具滑向一旁；frictionless 時椅子、床頭櫃、書櫃、盆栽還會倒下
+  const slideK = Math.max(smooth(0.88, 1, cur.mess), smooth(0, 0.6, cur.fric)), shk = cur.shake;
   R.furn.forEach(f => {
     roomFloat(f, dt);
     const vis = smooth(f.vt, f.vt + 0.25, cur.furn) * (f.key ? smooth(0, 1, iv[f.key]) : 1);
@@ -3386,8 +3418,10 @@ function updateRoom(dt, t) {
     if (!f.o.visible) return;
     f.o.scale.setScalar(Math.max(0.001, vis));
     const jx = shk > 0.01 ? Math.sin(t * 31 + f.ph) * shk * 0.06 : 0, jz = shk > 0.01 ? Math.cos(t * 27 + f.ph) * shk * 0.06 : 0;
-    f.o.position.set(f.hx + f.sx * slideK + jx, f.hy + f.lift, f.hz + f.sz * slideK + jz);
-    f.o.rotation.set(Math.cos(f.axA) * f.fa + (shk > 0.01 ? Math.sin(t * 23 + f.ph) * shk * 0.025 : 0), f.ry + f.sr * slideK, Math.sin(f.axA) * f.fa);
+    const tk = f.tp ? fallK(f, cur.fric) : 0;
+    f.o.position.set(f.hx + f.sx * slideK + jx, f.hy + f.lift + (f.tp ? f.tp[3] * Math.sin(f.tp[2] * tk) : 0), f.hz + f.sz * slideK + jz);
+    if (tk > 0.001) toppleQuat(f.o.quaternion, f.tp[0], f.tp[1], f.tp[2] * tk, f.fa, f.axA, f.ry + f.sr * slideK);
+    else f.o.rotation.set(Math.cos(f.axA) * f.fa + (shk > 0.01 ? Math.sin(t * 23 + f.ph) * shk * 0.025 : 0), f.ry + f.sr * slideK, Math.sin(f.axA) * f.fa);
   });
 
   /* 單件家具：書桌與電腦（同一張桌子上，各自縮小消失）、窗戶（換成實牆） */
@@ -3471,7 +3505,7 @@ function updateResident(dt, t) {
   } else if (!floating) {                            // 走路 / 移動到目標
     let goal = null, speed = 1.3, roam = false;
     if (want) { const st = RSTATION[want]; goal = r.enter ? st.pos : st.entry; }
-    else if (act === 'panic' && cur.mess > 0.9) { goal = RCORNER; speed = 2.4; sliding = true; }
+    else if (act === 'panic' && (cur.mess > 0.9 || cur.fric > 0.5)) { goal = RCORNER; speed = 2.4; sliding = true; }
     else if (act === 'walk' || act === 'idle' || act === 'panic' || stroll) {
       // 隨機走動：walk 散步、idle 偶爾慢慢晃到別處發呆、panic 在房間裡亂跑、work 休息時間起來走走
       roam = true;
