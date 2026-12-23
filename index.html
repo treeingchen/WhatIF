@@ -149,6 +149,16 @@ button:disabled{opacity:.45;cursor:wait}
 .dlg .chk input{width:18px;height:18px}
 .dlg .eng{margin:2px 0 4px;font-size:13px;color:#c9b6ff}
 .dlg .warn{margin:4px 0;padding:10px 12px;border-radius:10px;font-size:13px;background:rgba(255,200,90,.1);border:1px solid rgba(255,200,90,.35);color:#ffe4b0}
+.dlg .keyrow{display:flex;gap:8px}
+.dlg .keyrow input{flex:1;min-width:0}
+.dlg .keyrow .btn{white-space:nowrap;min-height:44px}
+.dlg .testout{margin:4px 0 0;padding:9px 12px;border-radius:10px;font-size:13px;line-height:1.55}
+.dlg .testout.ok{background:rgba(90,230,140,.1);border:1px solid rgba(90,230,140,.4);color:#b9ffd0}
+.dlg .testout.bad{background:rgba(255,90,90,.1);border:1px solid rgba(255,110,110,.4);color:#ffc4c4}
+.dlg .testout.mid{background:rgba(255,200,90,.1);border:1px solid rgba(255,200,90,.35);color:#ffe4b0}
+.dlg .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+.dlg .chips button{font-size:12px;padding:5px 9px;border-radius:999px;border:1px solid rgba(77,227,255,.35);background:rgba(77,227,255,.08);color:var(--ink);cursor:pointer}
+.dlg .chips button:hover{border-color:var(--cyan)}
 .dlg .row{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
 .btn.primary{background:linear-gradient(135deg,#4de3ff,#2f7bff);color:#04121f;border-color:transparent}
 #err{position:fixed;inset:0;display:none;place-items:center;z-index:9;text-align:center;padding:24px}
@@ -235,9 +245,15 @@ button:disabled{opacity:.45;cursor:wait}
     <p id="aiEngine" class="eng"></p>
     <p id="aiArtifactNote" class="warn" hidden>你目前在 Claude Artifact 中：這裡已內建 Claude 推演，免 Key。Artifact 頁面不能連到外部網站，所以 Gemini 只有在把頁面存成 .html 檔、或放在自己的網站上時才會生效。</p>
     <label for="gemKey">Gemini API Key</label>
-    <input id="gemKey" type="password" autocomplete="off" spellcheck="false" placeholder="貼上你的 Gemini API Key">
+    <div class="keyrow">
+      <input id="gemKey" type="password" autocomplete="off" spellcheck="false" placeholder="貼上你的 Gemini API Key">
+      <button id="gemTest" class="btn" type="button">測試 Key</button>
+    </div>
+    <p id="gemTestOut" class="testout" role="status" aria-live="polite" hidden></p>
     <label for="gemModel">模型名稱</label>
-    <input id="gemModel" type="text" autocomplete="off" spellcheck="false">
+    <input id="gemModel" type="text" autocomplete="off" spellcheck="false" list="gemModelList">
+    <datalist id="gemModelList"></datalist>
+    <div id="gemModelChips" class="chips"></div>
     <small>若出現「找不到模型」，請到 Google AI Studio 查看目前可用的模型名稱後填入。</small>
     <label class="chk"><input id="gemRemember" type="checkbox"> 記住在這台電腦的瀏覽器（不勾選則關閉頁面後就忘記）</label>
     <small>Key 只會存在你自己的瀏覽器，不會寫進 HTML 檔，把檔案傳給別人也不會帶走你的 Key。在公用電腦上請不要勾選「記住」。</small>
@@ -287,7 +303,7 @@ const DEFAULT_DATA = {
   globeEffects: {
     surfaceTint: '#ffffff', atmosphereColor: '#4da6ff', cloudOpacity: 0.65, spinSpeed: 1.0,
     alertMarkers: [{ lat: 25.03, lng: 121.56, label: '台北觀測站' }],
-    globeVisible: true, atmosphereVisible: true, oceanVisible: true, landVisible: true, sunlightIntensity: 1.0
+    globeVisible: true, atmosphereVisible: true, oceanVisible: true, landVisible: true, satellitesVisible: true, sunlightIntensity: 1.0
   },
   cityEffects: {
     skyColor: '#1d2f55', fogDensity: 0.008, powerGrid: 0.8, trafficSpeed: 1.0, buildingTilt: 0.0,
@@ -566,7 +582,7 @@ const STREET_LINES = [
 
 /* ---------- 新增欄位的預設值（讓每份資料都完整符合結構） ---------- */
 const VISUAL_DEFAULTS = { grayscale: 0, wireframeMode: false, pixelateLevel: 0, timeScale: 1.0, screenShake: 0, bloomGlow: 0, invertColors: false };
-const GLOBE_FLAG_DEFAULTS = { globeVisible: true, atmosphereVisible: true, oceanVisible: true, landVisible: true, sunlightIntensity: 1.0 };
+const GLOBE_FLAG_DEFAULTS = { globeVisible: true, atmosphereVisible: true, oceanVisible: true, landVisible: true, satellitesVisible: true, sunlightIntensity: 1.0 };
 const CITY_FLAG_DEFAULTS = { cityVisible: true, buildingsVisible: true, trafficVisible: true, treesVisible: true, roadVisible: true, zeroGravity: false, frictionless: false, meltingEffect: false, buildingScaleY: 1.0 };
 // 沒有指定 forestEffects 時，依生態健康度推估森林狀態
 function deriveForest(d) {
@@ -583,7 +599,8 @@ const ROOM_ACTIONS = ['walk', 'work', 'sleep', 'idle', 'panic', 'float'];
 const ROOM_DEFAULT = {
   roomVisible: true, lightsOn: true, electronicsOn: true, messLevel: 0.1, furnitureVisible: true, plantHealth: 1.0,
   residentVisible: true, residentAction: 'work', residentThought: '今天的進度快趕完了…', roomStatus: '檯燈亮著，鍵盤聲在小套房裡規律地響著',
-  bedVisible: true, deskVisible: true, chairVisible: true, computerVisible: true, windowVisible: true, plantVisible: true
+  bedVisible: true, deskVisible: true, chairVisible: true, computerVisible: true, windowVisible: true, plantVisible: true,
+  petVisible: true
 };
 const ROOM_ITEMS = ['bed', 'desk', 'chair', 'computer', 'window', 'plant'];   // 對應 roomEffects 的 bedVisible、deskVisible…
 // 沒有指定 roomEffects 時，依嚴重度、電力、重力與生態健康度推估房間狀態
@@ -601,6 +618,7 @@ function deriveRoom(d) {
     plantHealth: Number.isFinite(eco) ? +clamp(eco / 100, 0, 1).toFixed(2) : 1, residentVisible: alive, residentAction: act,
     residentThought: { float: '我怎麼飄起來了？', panic: '這下真的完蛋了…', idle: `${name}怎麼不見了？`, work: '先把手上的事做完再說' }[act],
     bedVisible: true, deskVisible: true, chairVisible: true, computerVisible: true, windowVisible: true, plantVisible: true,
+    petVisible: alive,
     roomStatus: { float: '房間裡的東西全都飄了起來', panic: '小人在房間裡坐立難安，不停走來走去', idle: '小人望著窗外發呆，桌上的咖啡慢慢變涼', work: '房間一切如常，鍵盤聲照常響著' }[act]
   };
 }
@@ -1324,8 +1342,64 @@ const LAND_RULE = {
     funFact: '地球表面約 71% 被海洋覆蓋。如果把所有陸地削平填進海裡，地球會被一層平均約 2.6 公里深的海水完整包住。'
   })
 };
+// 天空：頭頂不再有藍天與雲，白天直接看見漆黑的宇宙（空氣還在，只是天空這層「幕」不見了）
+const SKY_RULE = {
+  id: 'sky', test: /天空|藍天|天際|穹蒼|蒼穹|\bsky\b|\bskies\b/i, exclude: /天空之城/,
+  build: name => mkData(name, {
+    category: '物理法則', severity: 6,
+    summary: '天空消失了。抬頭不再是藍天白雲，而是大白天就看得見的漆黑宇宙。',
+    timeline: [
+      { time: '1 分鐘後', event: '藍天像布幕一樣被抽走，正午的太陽掛在滿天星斗之間，全世界的人同時停下腳步抬頭。' },
+      { time: '1 個月後', event: '沒有雲就不再下雨，水庫水位一路下滑；少了天空的散射，陰影變得像刀切一樣銳利，曬傷人數暴增。' },
+      { time: '10 年後', event: '人類習慣了在白天看銀河。天文學家說這是史上最好的觀星時代，農夫說這是史上最糟的種田時代。' }
+    ],
+    globeEffects: { atmosphereVisible: false, cloudOpacity: 0, atmosphereColor: '#000000', alertMarkers: [{ lat: -24.63, lng: -70.4, label: '阿塔卡馬・白天觀星' }, { lat: 25.03, lng: 121.56, label: '台北・正午見銀河' }] },
+    cityEffects: { skyColor: '#000000', fogDensity: 0.002, powerGrid: 0.3, particleType: 'none', streetStatus: '正午的街上，行人抬頭看著滿天星星發呆' },
+    forestEffects: { foliageHealth: 0.55, wildlifeCount: 0.5, natureStatus: '鳥群在星空下迷失方向，樹葉因為沒有雨水開始捲曲' },
+    roomEffects: { residentAction: 'idle', residentThought: '窗外怎麼白天也有星星？', roomStatus: '窗外一片漆黑，星星在正午閃爍' },
+    stats: { temperatureDelta: '−4°C（夜間熱量直接散逸）', ecosystemHealth: '55%', humanImpact: '天氣預報走入歷史' },
+    funFact: '天空之所以是藍色，是因為空氣分子散射藍光的效率遠高於紅光（瑞利散射）。月球沒有大氣，所以太空人在月球上白天也看得到漆黑的天空。'
+  })
+};
+// 寵物貓
+const PET_RULE = {
+  id: 'pet', test: /貓|寵物|\bcats?\b|kitten|\bpets?\b/i, exclude: /熊貓|貓熊|貓頭鷹|貓空|山貓|貓眼石/,
+  build: name => mkData(name, {
+    category: '生態物種', severity: 4,
+    summary: `${name}消失了。網路流量少了一大半，老鼠們舉辦了盛大的慶典。`,
+    timeline: [
+      { time: '1 分鐘後', event: '全世界的貓同時消失，鍵盤上、紙箱裡、陽光下的那一塊地板，全都空了下來。' },
+      { time: '1 個月後', event: '老鼠數量開始暴增，穀倉與地下室淪陷；網路上的貓咪影片停止更新，社群媒體流量大跌。' },
+      { time: '10 年後', event: '人類改養更多的狗，但每到下午三點，還是會有人下意識地看向窗台。' }
+    ],
+    cityEffects: { streetStatus: '巷口的貓咪消失了，垃圾袋旁老鼠變多了' },
+    forestEffects: { wildlifeCount: 1.0, natureStatus: '少了野貓獵捕，鳥類與小型動物數量回升' },
+    roomEffects: { petVisible: false, residentAction: 'idle', residentThought: '咪咪呢？咪咪你在哪？', roomStatus: '貓砂盆還在，但房間裡少了一團毛球' },
+    stats: { temperatureDelta: '±0°C', ecosystemHealth: '104%（鳥類回升）', humanImpact: '全民心靈空虛' },
+    funFact: '貓的呼嚕聲頻率大約在 25～150 赫茲之間。有研究推測這個頻率範圍可能有助於骨骼與組織修復，不過目前還沒有定論。'
+  })
+};
+// 人造衛星：GPS、氣象、通訊、衛星電視全部失效
+const SATELLITE_RULE = {
+  id: 'satellite', test: /衛星|\bsatellites?\b|\bgps\b|星鏈|starlink/i, exclude: /衛星城|天然衛星|木衛|土衛/,
+  build: name => mkData(name, {
+    category: '科技文明', severity: 7,
+    summary: '人造衛星消失了。地球軌道突然變得很乾淨，地面上的人卻全都迷路了。',
+    timeline: [
+      { time: '1 分鐘後', event: '上萬顆衛星同時從軌道上消失，全世界的導航 App 同時顯示「正在搜尋訊號」，計程車司機開始翻紙本地圖。' },
+      { time: '1 個月後', event: '天氣預報準確度大跌，遠洋船隻與飛機改用星象與無線電導航；偏遠地區的網路與衛星電視全部斷線。' },
+      { time: '10 年後', event: '人類重新發射新一代衛星，夜空少了一閃而過的光點，天文學家倒是第一次拍到完全沒有衛星軌跡的星空照片。' }
+    ],
+    globeEffects: { satellitesVisible: false, alertMarkers: [{ lat: 28.57, lng: -80.65, label: '卡納維爾角・緊急開會' }, { lat: 25.03, lng: 121.56, label: '台北・導航失靈' }, { lat: 51.47, lng: 0.0, label: '格林威治・校時中斷' }] },
+    cityEffects: { trafficSpeed: 0.55, powerGrid: 0.8, streetStatus: '導航全部失靈，路口擠滿了繞錯路的車' },
+    forestEffects: { natureStatus: '森林照常，候鳥本來就不靠 GPS 導航' },
+    roomEffects: { residentAction: 'panic', residentThought: '外送員怎麼找不到我家？', roomStatus: '手機地圖一直轉圈圈，衛星電視只剩雜訊' },
+    stats: { temperatureDelta: '±0°C', ecosystemHealth: '100%', humanImpact: '導航與通訊大當機' },
+    funFact: 'GPS 衛星上的時鐘每天會因為相對論效應比地面快約 38 微秒，必須不斷校正。手機定位能精準到幾公尺，靠的其實是極精確的「時間」。'
+  })
+};
 // 新規則插在「地球」之後、其他規則之前（例如「時光」要先判定為時間，而不是陽光）
-SPECIAL_RULES.splice(1, 0, LAND_RULE, ...FURNITURE_RULES, PERSON_RULE, ...CONCEPT_RULES, ...VISUAL_RULES);
+SPECIAL_RULES.splice(1, 0, LAND_RULE, SATELLITE_RULE, SKY_RULE, PET_RULE, ...FURNITURE_RULES, PERSON_RULE, ...CONCEPT_RULES, ...VISUAL_RULES);
 /* ---------- 房間視角：各規則的 roomEffects ---------- */
 const ROOM_EXTRA = {
   earth: { roomVisible: false, residentVisible: false, furnitureVisible: false, lightsOn: false, electronicsOn: false, residentAction: 'float', residentThought: '', roomStatus: '房間不見了，只剩寂靜的星空' },
@@ -1515,6 +1589,7 @@ JSON 必須完全符合以下結構與範圍：
     "atmosphereVisible": true/false（大氣層消失時 false）,
     "oceanVisible": true/false（海洋乾涸時 false）,
     "landVisible": true/false（陸地 / 大陸消失、全球變成一片汪洋時 false）,
+    "satellitesVisible": true/false（繞著地球的人造衛星消失時 false）,
     "sunlightIntensity": 0.0 到 1.5（正常 1.0；太陽消失為 0.0）
   },
   "cityEffects": {
@@ -1560,7 +1635,8 @@ JSON 必須完全符合以下結構與範圍：
     "chairVisible": true/false（只有椅子消失時 false）,
     "computerVisible": true/false（電腦螢幕、主機、手機消失時 false）,
     "windowVisible": true/false（窗戶消失、變回實牆時 false）,
-    "plantVisible": true/false（室內盆栽消失時 false）
+    "plantVisible": true/false（室內盆栽消失時 false）,
+    "petVisible": true/false（房間裡的寵物貓；貓、寵物、動物消失時 false，人類消失時貓仍然在）
   },
   "stats": {
     "temperatureDelta": "氣溫變化字串，例如「+1.2°C」或「−73°C（一年內）」",
@@ -1572,7 +1648,7 @@ JSON 必須完全符合以下結構與範圍：
 
 推演原則：
 - 所有數值都要符合這樣東西消失的真實後果；與它無關的效果維持正常值，不要為了戲劇效果亂改。
-- 只有真的消失的東西才把對應的 Visible 開關設為 false。例如：車子消失 → trafficVisible:false；人類消失 → trafficSpeed 0、powerGrid 約 0.05、ecosystemHealth 超過 100%；太陽消失 → sunlightIntensity 0、skyColor #000000、particleType snow；重力消失 → zeroGravity true；摩擦力消失 → frictionless true；空氣消失 → atmosphereVisible false、cloudOpacity 0；水消失 → oceanVisible false、particleType dust；陸地消失 → landVisible false、waterLevel 1、forestVisible false。
+- 只有真的消失的東西才把對應的 Visible 開關設為 false。例如：車子消失 → trafficVisible:false；人類消失 → trafficSpeed 0、powerGrid 約 0.05、ecosystemHealth 超過 100%；太陽消失 → sunlightIntensity 0、skyColor #000000、particleType snow；重力消失 → zeroGravity true；摩擦力消失 → frictionless true；空氣消失 → atmosphereVisible false、cloudOpacity 0；水消失 → oceanVisible false、particleType dust；人造衛星消失 → satellitesVisible false；陸地消失 → landVisible false、waterLevel 1、forestVisible false。
 - 小東西（例如某種食物、某個習慣）就讓城市與森林幾乎正常，只用 streetStatus、natureStatus 和文字表現影響。
 - 森林要依生態影響調整：蜜蜂消失 → wildlifeCount 0、flowersVisible false、foliageHealth 約 0.35；人類消失 → 森林 foliageHealth 1、wildlifeCount 1；植物消失 → treeScale 0、foliageHealth 0。
 - 若輸入的是真實人物（政治人物、企業家、藝人等）：只描述其職位、作品與影響力空缺造成的社會連鎖反應（例如選舉、政策、產業、新聞版面），保持中立、不選邊站；不捏造言論或事實；不使用死亡、暗殺、暴力或羞辱性的描述，「消失」只代表從世界上不存在。
@@ -1769,6 +1845,7 @@ function normalizeData(raw) {
       atmosphereVisible: bool(g.atmosphereVisible, true),
       oceanVisible: bool(g.oceanVisible, true),
       landVisible: bool(g.landVisible, true),
+      satellitesVisible: bool(g.satellitesVisible, true),
       sunlightIntensity: num(g.sunlightIntensity, 0, 1.5, 1.0)
     },
     cityEffects: {
@@ -1814,7 +1891,8 @@ function normalizeData(raw) {
       chairVisible: bool(ro.chairVisible, true),
       computerVisible: bool(ro.computerVisible, true),
       windowVisible: bool(ro.windowVisible, true),
-      plantVisible: bool(ro.plantVisible, true)
+      plantVisible: bool(ro.plantVisible, true),
+      petVisible: bool(ro.petVisible, true)
     },
     stats: {
       temperatureDelta: String(s.temperatureDelta || '—'),
@@ -2630,6 +2708,42 @@ const room = {};
   const waterMat = new THREE.MeshPhongMaterial({ color: '#3a8fd0', transparent: true, opacity: 0.55, shininess: 100, specular: new THREE.Color('#bfe6ff'), depthWrite: false });
   const water = new THREE.Mesh(new THREE.BoxGeometry(9.8, 1, 9.8), waterMat); water.position.set(0.1, 0.5, 0.1); water.visible = false; root.add(water);
 
+  /* ---- 寵物貓（腳底為原點、面向 +z）：橘色虎斑，會到處亂晃、趴著睡、跟著主人 ---- */
+  const catFur = L('#f0a04b'), catLight = L('#fff1dc'), catStripe = L('#c9702a'), catNose = L('#ff9fae');
+  const catEyeMat = new THREE.MeshBasicMaterial({ color: '#1d1d1d' });
+  const cat = new THREE.Group(), catBody = new THREE.Group(); cat.add(catBody); root.add(cat);
+  const cTorso = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), catFur); cTorso.scale.set(0.85, 0.8, 1.55); cTorso.position.set(0, 0.3, 0); catBody.add(cTorso);
+  const cBelly = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 10), catLight); cBelly.scale.set(0.8, 0.7, 1.4); cBelly.position.set(0, 0.25, 0.02); catBody.add(cBelly);
+  [-0.12, 0, 0.12].forEach(z => { const st = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.018, 6, 16, Math.PI), catStripe); st.position.set(0, 0.32, z); st.rotation.y = Math.PI / 2; st.scale.set(1, 0.95, 0.8); catBody.add(st); });
+  const catHead = new THREE.Group(); catHead.position.set(0, 0.45, 0.28); catBody.add(catHead);
+  const cSkull = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 12), catFur); cSkull.scale.set(1.08, 0.95, 0.95); catHead.add(cSkull);
+  const cMuzzle = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8), catLight); cMuzzle.scale.set(1.25, 0.8, 0.8); cMuzzle.position.set(0, -0.045, 0.115); catHead.add(cMuzzle);
+  const cNose = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), catNose); cNose.position.set(0, -0.01, 0.17); catHead.add(cNose);
+  [-1, 1].forEach(sd => {
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.12, 4), catFur); ear.position.set(sd * 0.085, 0.13, -0.01); ear.rotation.z = -sd * 0.25; catHead.add(ear);
+    const inner = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.08, 4), catNose); inner.position.set(sd * 0.085, 0.125, 0.012); inner.rotation.z = -sd * 0.25; catHead.add(inner);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 6), catEyeMat); eye.scale.set(1, 1.3, 0.6); eye.position.set(sd * 0.06, 0.03, 0.13); catHead.add(eye);
+  });
+  const catLegs = [];
+  [[-0.09, 0.17], [0.09, 0.17], [-0.09, -0.17], [0.09, -0.17]].forEach(([x, z], i) => {
+    const p = new THREE.Group(); p.position.set(x, 0.24, z); catBody.add(p);
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.03, 0.24, 8), i < 2 ? catLight : catFur); leg.position.y = -0.12; p.add(leg);
+    const paw = new THREE.Mesh(new THREE.SphereGeometry(0.038, 8, 6), catLight); paw.scale.set(1, 0.6, 1.3); paw.position.set(0, -0.24, 0.01); p.add(paw);
+    catLegs.push(p);
+  });
+  // 尾巴：5 節，越後面越細，用來左右搖擺、睡覺時捲起來
+  const catTail = [], tailRoot = new THREE.Group(); tailRoot.position.set(0, 0.36, -0.28); catBody.add(tailRoot);
+  let tParent = tailRoot;
+  for (let i = 0; i < 5; i++) {
+    const seg = new THREE.Group(); seg.position.set(0, i === 0 ? 0 : 0.09, 0); tParent.add(seg);
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.03 - i * 0.003, 0.033 - i * 0.003, 0.1, 8), i === 4 ? catStripe : catFur); m.position.y = 0.045; seg.add(m);
+    catTail.push(seg); tParent = seg;
+  }
+  tailRoot.rotation.x = -0.9;
+  const catZ = new THREE.Sprite(new THREE.SpriteMaterial({ map: canvasTex(64, 64, (x, w, h) => { x.fillStyle = '#ffffff'; x.font = 'bold 34px sans-serif'; x.textAlign = 'center'; x.fillText('z', w / 2, h * 0.7); }), transparent: true, depthWrite: false }));
+  catZ.scale.set(0.25, 0.25, 1); catZ.visible = false; root.add(catZ);
+  cat.position.set(1.2, 0, 1.6);
+
   /* ---- 3D 程式化小人（腳底為原點、面向 +z） ---- */
   const skin = L('#ffd2b0'), shirt = L('#ff7a59'), pants = L('#3b4a6b'), hairM = L('#3a2a20'), shoe = L('#2a2a2a'), black = new THREE.MeshBasicMaterial({ color: '#1a1a1a' });
   const res = new THREE.Group(), body = new THREE.Group(); res.add(body); root.add(res);
@@ -2655,7 +2769,8 @@ const room = {};
 
   Object.assign(room, { bedGroup, deskGroup, chairGroup, computerGroup, deskTop, windowGroup, windowWall, plantGroup, ledMat,
     scene, cam, orbit, root, stars, hemi, dir, skyMat: city.skyMat, outMat, bulbMat, mainLight, shadeMat, lampLight, screenMat, phoneMat, screenLight, codeTex,
-    plantLeafMat, plantLeaves, leaves, furn, clutter, water, res, body, head, armL, armR, legL, legR, mouth, zzz });
+    plantLeafMat, plantLeaves, leaves, furn, clutter, water, res, body, head, armL, armR, legL, legR, mouth, zzz,
+    cat, catBody, catHead, catLegs, catTail, tailRoot, catEyeMat, catZ });
 }
 const SCENES = { globe, city, forest, room };
 
@@ -2726,23 +2841,23 @@ const target = {
   tint: new THREE.Color('#ffffff'), atmo: new THREE.Color('#4da6ff'), cloud: 0.65, spin: 1,
   sky: new THREE.Color('#1d2f55'), fog: 0.008, power: 0.8, traffic: 1, tilt: 0, water: 0, particle: 'none', eco: 1,
   // 消失 / 物理崩潰開關（布林值轉成 0~1 方便漸變）
-  globe: 1, atmoVis: 1, ocean: 1, land: 1, sun: 1, city: 1, bld: 1, trafVis: 1, grav: 0,
+  globe: 1, atmoVis: 1, ocean: 1, land: 1, sats: 1, sun: 1, city: 1, bld: 1, trafVis: 1, grav: 0,
   // 第三批：全域視覺效果、城市新開關、森林
   ts: 1, pix: 0, shake: 0, trees: 1, road: 1, melt: 0, bsy: 1, forest: 1, foliage: 1, wild: 1, tscale: 1, flowers: 1,
   // 第四批：房間視角
-  room: 1, lights: 1, elec: 1, mess: 0.1, furn: 1, plant: 1, resVis: 1, resAct: 'work', veg: 1, fric: 0,
+  room: 1, lights: 1, elec: 1, mess: 0.1, furn: 1, plant: 1, resVis: 1, resAct: 'work', veg: 1, fric: 0, pet: 1,
   items: { bed: 1, desk: 1, chair: 1, computer: 1, window: 1, plant: 1 }   // 單件家具開關
 };
 const cur = {
   atmo: new THREE.Color('#4da6ff'), spin: 1, sky: new THREE.Color('#1d2f55'), fog: 0.008, power: 0.8, traffic: 1, tilt: 0, water: 0, eco: 1,
-  globe: 1, atmoVis: 1, ocean: 1, land: 1, sun: 1, city: 1, bld: 1, trafVis: 1, grav: 0, cloud: 0.65,
+  globe: 1, atmoVis: 1, ocean: 1, land: 1, sats: 1, sun: 1, city: 1, bld: 1, trafVis: 1, grav: 0, cloud: 0.65,
   ts: 1, pix: 0, shake: 0, trees: 1, road: 1, melt: 0, bsy: 1, forest: 1, foliage: 1, wild: 1, tscale: 1, flowers: 1,
-  room: 1, lights: 1, elec: 1, mess: 0.1, furn: 1, plant: 1, resVis: 1, veg: 1, fric: 0,
+  room: 1, lights: 1, elec: 1, mess: 0.1, furn: 1, plant: 1, resVis: 1, veg: 1, fric: 0, pet: 1,
   items: { bed: 1, desk: 1, chair: 1, computer: 1, window: 1, plant: 1 }
 };
-const EXTRA_KEYS = ['ts', 'pix', 'shake', 'trees', 'road', 'melt', 'bsy', 'forest', 'foliage', 'wild', 'tscale', 'flowers', 'room', 'lights', 'elec', 'mess', 'furn', 'plant', 'resVis', 'veg', 'fric'];
+const EXTRA_KEYS = ['ts', 'pix', 'shake', 'trees', 'road', 'melt', 'bsy', 'forest', 'foliage', 'wild', 'tscale', 'flowers', 'room', 'lights', 'elec', 'mess', 'furn', 'plant', 'resVis', 'veg', 'fric', 'pet'];
 const PARK_BARE = new THREE.Color('#6b5a44'), OUT_ASPH = new THREE.Color('#15181d'), OUT_DIRT = new THREE.Color('#3b3526');
-const FLAG_KEYS = ['globe', 'atmoVis', 'ocean', 'land', 'sun', 'city', 'bld', 'trafVis', 'grav'];
+const FLAG_KEYS = ['globe', 'atmoVis', 'ocean', 'land', 'sats', 'sun', 'city', 'bld', 'trafVis', 'grav'];
 const PARK_GREEN = new THREE.Color('#2f7a3a'), PARK_DEAD = new THREE.Color('#8a8a6a');
 const LEAF_GREEN = new THREE.Color('#2f8a3c'), LEAF_DEAD = new THREE.Color('#8c8466');
 const PARK_LUSH = new THREE.Color('#35c24a'), LEAF_LUSH = new THREE.Color('#2fd34a');  // 生態健康度 > 100%：自然接管
@@ -2792,6 +2907,7 @@ function applySimulation(data, source) {
   target.atmoVis = g.atmosphereVisible ? 1 : 0;
   target.ocean = g.oceanVisible ? 1 : 0;
   target.land = g.landVisible ? 1 : 0;
+  target.sats = g.satellitesVisible ? 1 : 0;
   target.sun = g.sunlightIntensity;
   buildMarkers(g.alertMarkers);
 
@@ -2825,6 +2941,7 @@ function applySimulation(data, source) {
   target.room = ro.roomVisible ? 1 : 0; target.lights = ro.lightsOn ? 1 : 0; target.elec = ro.electronicsOn ? 1 : 0;
   target.mess = ro.messLevel; target.furn = ro.furnitureVisible ? 1 : 0; target.plant = ro.plantHealth;
   target.resVis = ro.residentVisible ? 1 : 0;
+  target.pet = ro.petVisible ? 1 : 0;
   // 單件家具開關
   ROOM_ITEMS.forEach(key => { target.items[key] = ro[key + 'Visible'] ? 1 : 0; });
   let act = ro.residentAction, thought = ro.residentThought;
@@ -2989,7 +3106,7 @@ function frame() {
   cur.bsy += (target.bsy - cur.bsy) * km;
   ['trees', 'road', 'forest', 'flowers'].forEach(key => { cur[key] += (target[key] - cur[key]) * kf; });
   ['foliage', 'wild', 'tscale'].forEach(key => { cur[key] += (target[key] - cur[key]) * k * 0.8; });
-  ['room', 'furn', 'resVis'].forEach(key => { cur[key] += (target[key] - cur[key]) * kf; });
+  ['room', 'furn', 'resVis', 'pet'].forEach(key => { cur[key] += (target[key] - cur[key]) * kf; });
   cur.fric += (target.fric - cur.fric) * (1 - Math.exp(-dt * 0.9));   // 摩擦力：慢慢滑開、一棵棵倒下
   ROOM_ITEMS.forEach(key => { cur.items[key] += (target.items[key] - cur.items[key]) * kf; });
   ['lights', 'elec'].forEach(key => { cur[key] += (target[key] - cur[key]) * Math.min(1, k * 1.6); });
@@ -3082,8 +3199,10 @@ function updateGlobe(dt, t) {
     G.debris.rotation.y += dt * 0.015; G.debris.rotation.x += dt * 0.004;
   }
 
-  /* 人造衛星：地球在時繞行，地球消失後失控漂流、翻滾 */
-  G.sats.forEach(st => {
+  /* 人造衛星：地球在時繞行，地球消失後失控漂流、翻滾；satellitesVisible = false 時一顆顆縮小消失 */
+  G.sats.forEach((st, i) => {
+    const sv = smooth((i % 5) * 0.15, (i % 5) * 0.15 + 0.4, cur.sats);
+    st.g.visible = sv > 0.005; st.g.scale.setScalar(Math.max(0.001, sv));
     st.ang += st.w * dt * (1 - gone * 0.85);
     const goal = st.R0 + gone * (1.2 + st.R0 * 1.5);
     st.R += (goal - st.R) * (1 - Math.exp(-dt * (gone > 0.5 ? 0.12 : 0.8)));
@@ -3120,7 +3239,9 @@ function skyLight(c) {
   c.stars.material.opacity = clamp(1 - L * 4, 0, 1) * (1 - clamp(cur.fog * 15, 0, 0.9));
   c.hemi.color.copy(cur.sky).lerp(new THREE.Color('#ffffff'), 0.5);
   c.hemi.intensity = (0.38 + L * 1.1) * (0.18 + 0.82 * sun1);
-  c.dir.intensity = (0.25 + L * 1.0) * sunK;
+  // 天空是黑的但太陽還在（天空或大氣消失）：沒有散射光，陽光直射得特別刺眼
+  const naked = (1 - smooth(0.02, 0.1, L)) * smooth(0.6, 1, sunK);
+  c.dir.intensity = (0.25 + L * 1.0) * sunK + naked * 0.9;
 }
 
 function updateCity(dt, t, rdt) {
@@ -3454,6 +3575,7 @@ function updateRoom(dt, t) {
   if (R.water.visible) { R.water.scale.y = wl; R.water.position.y = wl / 2 + Math.sin(t * 1.4) * 0.02; }
 
   updateResident(dt, t);
+  updateCat(dt, t);
 }
 
 /* ---------- 小人的行為狀態機 ----------
@@ -3478,6 +3600,113 @@ function randomSpot(fx, fz) {
 const RS = { x: 2.3, z: -3.2, yaw: Math.PI, sit: 1, lie: 0, at: 'work', enter: false, goal: null, pause: 0, brk: 0, workT: 20, lastAct: 'work',
   phase: 0, walk: 0, pan: 0, idle: 0, fl: 0, lift: 0, fa: 0, axA: 0.7 };
 const turnTo = (a, b, k) => { let d = (b - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return a + d * Math.min(1, k); };
+
+/* ---- 寵物貓：walk 散步 / sit 坐著 / loaf 趴著睡 / zoom 暴衝（主人驚慌、地震） / slide 摩擦力消失時溜冰 / float 無重力
+ *      淹水時跳上床，水再深就浮在水面划水；主人睡覺時跑到床尾一起睡；關燈時眼睛發光 ---- */
+const CAT = { x: 1.2, z: 1.6, y: 0, yaw: 0, gx: 1.2, gz: 1.6, mode: 'sit', wait: 2, step: 0, vx: 0, vz: 0, spin: 0, ph: Math.random() * 10 };
+const CAT_EYE_DARK = new THREE.Color('#1d1d1d'), CAT_EYE_GLOW = new THREE.Color('#d8ff6a');
+function updateCat(dt, t) {
+  const R = room, C = CAT, ro = currentData && currentData.roomEffects;
+  const vis = smooth(0, 1, cur.pet);
+  R.cat.visible = vis > 0.004; R.cat.scale.setScalar(Math.max(0.001, vis));
+  R.catZ.visible = false;
+  if (!R.cat.visible) return;
+  // 關燈：眼睛在黑暗中發光
+  R.catEyeMat.color.copy(CAT_EYE_DARK).lerp(CAT_EYE_GLOW, smooth(0.6, 0.1, cur.lights));
+  const wl = cur.water * 3.2, bedOk = target.items.bed > 0.5 && cur.furn > 0.5;
+  const act = target.resAct, rp = R.res.position;
+  let speed = 0.9, perchY = 0, mode = C.mode;
+
+  if (cur.grav > 0.3) {                                   // 無重力：慢慢翻滾飄起來
+    C.spin += dt * 0.8;
+    R.cat.position.set(C.x, 1.2 + Math.sin(t * 0.7 + C.ph) * 0.4 * cur.grav + cur.grav * 0.8, C.z);
+    R.cat.rotation.set(Math.sin(C.spin) * 0.8, C.yaw + C.spin * 0.6, Math.cos(C.spin * 0.7) * 0.5);
+    poseCat(R, 'float', t, 1);
+    return;
+  }
+  if (cur.fric > 0.5) {                                   // 摩擦力消失：在地板上溜來溜去、撞牆反彈
+    if (Math.abs(C.vx) + Math.abs(C.vz) < 0.5) { const a = Math.random() * 6.28; C.vx = Math.cos(a) * 2.2; C.vz = Math.sin(a) * 2.2; }
+    C.x += C.vx * dt; C.z += C.vz * dt;
+    if (C.x < -4.5 || C.x > 4.5) { C.vx *= -1; C.x = clamp(C.x, -4.5, 4.5); }
+    if (C.z < -4.5 || C.z > 4.5) { C.vz *= -1; C.z = clamp(C.z, -4.5, 4.5); }
+    C.yaw += dt * 2.5;
+    R.cat.position.set(C.x, 0, C.z); R.cat.rotation.set(0, C.yaw, 0);
+    poseCat(R, 'slide', t, 1);
+    return;
+  }
+  C.vx = C.vz = 0;
+
+  if (wl > 0.25 && (wl > 0.72 || !bedOk)) {               // 水太深：浮在水面划水
+    mode = 'swim'; perchY = Math.max(0, wl - 0.28);
+    if (Math.hypot(C.gx - C.x, C.gz - C.z) < 0.3) { const a = Math.random() * 6.28; C.gx = clamp(C.x + Math.cos(a) * 2, -4.3, 4.3); C.gz = clamp(C.z + Math.sin(a) * 2, -4.3, 4.3); }
+    speed = 0.6;
+  } else if (wl > 0.25 || (act === 'sleep' && bedOk)) {   // 淹水跳上床；或主人睡覺時到床尾一起睡
+    C.gx = -4.0; C.gz = -2.25;
+    const near = Math.hypot(C.gx - C.x, C.gz - C.z) < 0.25;
+    mode = near ? (act === 'sleep' && wl <= 0.25 ? 'loaf' : 'sit') : 'walk';
+    perchY = Math.abs(C.x + 4.0) < 1.0 && C.z < -1.7 ? 0.78 : 0;
+    speed = wl > 0.25 ? 2.2 : 1.0;
+  } else {
+    const zoom = act === 'panic' || cur.shake > 0.2;
+    if (C.mode === 'swim' || C.mode === 'loaf' && act !== 'sleep' && C.wait > 8) C.wait = 0;
+    const d = Math.hypot(C.gx - C.x, C.gz - C.z);
+    if (d < 0.15) {
+      if (C.mode === 'walk' || C.mode === 'zoom') { C.mode = zoom ? 'zoom' : Math.random() < 0.3 ? 'loaf' : 'sit'; C.wait = zoom ? 0.3 : C.mode === 'loaf' ? 8 + Math.random() * 10 : 2.5 + Math.random() * 5; }
+      C.wait -= dt;
+      if (C.wait <= 0) {
+        // 三成機率走到主人腳邊，其餘隨機找空地
+        const near = !zoom && Math.random() < 0.3 && R.res.visible;
+        const g = near ? [clamp(rp.x + 0.7, -4.3, 4.3), clamp(rp.z + 0.6, -4.3, 4.3)] : randomSpot(C.x, C.z);
+        C.gx = g[0]; C.gz = g[1]; C.mode = zoom ? 'zoom' : 'walk';
+      }
+    } else if (zoom) C.mode = 'zoom';
+    mode = C.mode; speed = mode === 'zoom' ? 3.2 : 0.9;
+  }
+  C.mode = mode;
+
+  // 朝目標移動
+  const dx = C.gx - C.x, dz = C.gz - C.z, d = Math.hypot(dx, dz), moving = d > 0.12 && mode !== 'sit' && mode !== 'loaf';
+  if (moving) {
+    const st = Math.min(d, speed * dt); C.x += dx / d * st; C.z += dz / d * st;
+    let dy = Math.atan2(dx, dz) - C.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); C.yaw += dy * Math.min(1, dt * 8);
+    C.step += dt * speed * 9;
+  }
+  C.y += (perchY - C.y) * Math.min(1, dt * (perchY > C.y ? 10 : 4));
+  R.cat.position.set(C.x, C.y + (mode === 'swim' ? Math.sin(t * 2 + C.ph) * 0.03 : 0), C.z);
+  R.cat.rotation.set(0, C.yaw, 0);
+  poseCat(R, moving ? (mode === 'swim' ? 'swim' : 'walk') : mode, t, moving ? 1 : 0);
+  if (mode === 'loaf') { R.catZ.visible = true; R.catZ.position.set(C.x, C.y + 0.6 + ((t * 0.5) % 1) * 0.4, C.z); R.catZ.material.opacity = 1 - ((t * 0.5) % 1); }
+}
+function poseCat(R, mode, t, mv) {
+  const C = CAT, b = R.catBody, sw = Math.sin(C.step);
+  b.position.set(0, 0, 0); b.rotation.set(0, 0, 0); b.scale.set(1, 1, 1);
+  R.catHead.rotation.set(0, Math.sin(t * 0.6 + C.ph) * 0.3, 0);
+  R.catLegs.forEach((l, i) => { l.visible = true; l.rotation.set(0, 0, 0); });
+  let tailUp = -0.9, tailWag = Math.sin(t * 2.2 + C.ph) * 0.35;
+  if (mode === 'walk' || mode === 'zoom' || mode === 'swim') {
+    R.catLegs.forEach((l, i) => { l.rotation.x = (i === 0 || i === 3 ? sw : -sw) * (mode === 'zoom' ? 0.9 : 0.55); });
+    b.position.y = Math.abs(Math.cos(C.step)) * (mode === 'zoom' ? 0.05 : 0.02);
+    tailUp = mode === 'zoom' ? -1.4 : -0.35; R.catHead.rotation.y = 0;
+  } else if (mode === 'sit') {
+    b.rotation.x = -0.55; b.position.set(0, -0.05, -0.08);
+    R.catLegs[0].rotation.x = 0.55; R.catLegs[1].rotation.x = 0.55;
+    R.catLegs[2].rotation.x = -1.2; R.catLegs[3].rotation.x = -1.2;
+    R.catHead.rotation.x = 0.5; tailUp = -1.5; tailWag *= 0.4;
+  } else if (mode === 'loaf') {                          // 趴著睡：身體壓低、腳收起來、尾巴捲在身邊
+    b.position.y = -0.17; b.scale.set(1.08, 0.9, 1);
+    R.catLegs.forEach(l => { l.visible = false; });
+    R.catHead.rotation.set(0.35, 0.5, 0.2); tailUp = -1.55; tailWag = 0;
+  } else if (mode === 'slide') {                        // 四肢攤開溜冰
+    b.position.y = -0.1;
+    R.catLegs.forEach((l, i) => { l.rotation.z = (i % 2 ? -1 : 1) * 1.1; l.rotation.x = (i < 2 ? 1 : -1) * 0.5; });
+    R.catHead.rotation.x = -0.3; tailUp = -1.5; tailWag = Math.sin(t * 9) * 0.6;
+  } else if (mode === 'float') {
+    R.catLegs.forEach((l, i) => { l.rotation.x = Math.sin(t * 3 + i) * 0.6; l.rotation.z = (i % 2 ? -1 : 1) * 0.6; });
+    tailUp = -0.4; tailWag = Math.sin(t * 1.5) * 0.8;
+  }
+  R.tailRoot.rotation.set(tailUp, 0, 0);
+  R.catTail.forEach((s, i) => { if (i) { s.rotation.z = tailWag * (mode === 'loaf' ? 0 : 0.5); s.rotation.x = mode === 'loaf' ? 0.45 : mode === 'sit' ? -0.15 : 0.12; } else s.rotation.z = tailWag; });
+}
 
 function updateResident(dt, t) {
   const R = room, r = RS, act = target.resAct;
@@ -3691,6 +3920,7 @@ async function engineText() {
   return '目前推演引擎：本地關鍵字規則（填入 Gemini Key 即可啟用 AI 推演）';
 }
 async function openAI() {
+  $('gemTestOut').hidden = true; $('gemModelChips').innerHTML = '';
   $('gemKey').value = gemini.key;
   $('gemModel').value = gemini.model || GEMINI_DEFAULT_MODEL;
   $('gemRemember').checked = gemini.remember;
@@ -3716,6 +3946,49 @@ $('aiForm').addEventListener('submit', async e => {
   $('aiEngine').textContent = '已儲存。' + await engineText();
   setTimeout(closeAI, 700);
 });
+/* 測試 Key：向 Google 查詢這把 Key 能用的模型，再用目前的模型送一句很短的測試，檢查是否真的能推演 */
+function testOut(cls, html) { const o = $('gemTestOut'); o.hidden = false; o.className = 'testout ' + cls; o.innerHTML = html; }
+async function errStatus(res) { try { const j = await res.json(); return (j && j.error && (j.error.status || '') + ' ' + (j.error.message || '')) || ''; } catch (e) { return ''; } }
+$('gemTest').addEventListener('click', async () => {
+  const key = $('gemKey').value.trim();
+  const model = $('gemModel').value.trim() || GEMINI_DEFAULT_MODEL;
+  $('gemModelChips').innerHTML = '';
+  if (!key) { testOut('bad', '請先貼上 API Key。'); return; }
+  if (/\s/.test($('gemKey').value.replace(/^\s+|\s+$/g, ''))) { testOut('bad', 'Key 中間有空格或換行，請重新複製。'); return; }
+  const btn = $('gemTest'); btn.disabled = true; btn.textContent = '測試中…';
+  testOut('mid', '① 正在確認 Key…');
+  try {
+    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': key } });
+    if (!res.ok) {
+      const st = await errStatus(res);
+      if (/API_KEY_INVALID|API key not valid/i.test(st) || res.status === 400) testOut('bad', '❌ Key 無效：可能複製不完整或多了字元。請到 Google AI Studio 重新複製。');
+      else if (/location|region/i.test(st)) testOut('bad', '❌ 你目前所在的地區無法使用 Gemini API。');
+      else if (res.status === 403) testOut('bad', '⚠️ Key 正確，但這個專案沒有啟用 Gemini API。請到 Google AI Studio 重新建立一把 Key。');
+      else if (res.status === 429) testOut('mid', '⚠️ Key 正確，但額度用完或請求太頻繁，請稍後再試。');
+      else testOut('bad', `❌ 測試失敗（${res.status}）${esc(st.slice(0, 80))}`);
+      return;
+    }
+    const gemini0 = gemini.key; gemini.key = key;
+    const list = await listGeminiModels(); gemini.key = gemini0;
+    // 填入模型下拉清單與快速選擇按鈕
+    $('gemModelList').innerHTML = list.map(m => `<option value="${esc(m)}">`).join('');
+    $('gemModelChips').innerHTML = list.slice(0, 5).map(m => `<button type="button" data-m="${esc(m)}">${esc(m)}</button>`).join('');
+    testOut('mid', `✅ Key 有效（可使用 ${list.length} 個模型）<br>② 正在用「${esc(model)}」試推演一句話…`);
+    const r2 = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: '請只回覆兩個字：成功' }] }], generationConfig: { maxOutputTokens: 20 } })
+    });
+    const head = `✅ Key 有效（可使用 ${list.length} 個模型）<br>`;
+    if (r2.ok) testOut('ok', head + `✅ 模型「${esc(model)}」可以正常推演，按「儲存」就能開始玩。`);
+    else if (r2.status === 404) testOut('mid', head + `⚠️ 找不到模型「${esc(model)}」。請點下方任一個模型名稱，再測試一次。`);
+    else if (r2.status === 503 || r2.status === 500) testOut('mid', head + `⚠️ 模型「${esc(model)}」目前伺服器忙碌（${r2.status}），這是 Google 那邊的狀況，不是 Key 的問題。可以換下方其他模型，或晚點再試。`);
+    else if (r2.status === 429) testOut('mid', head + '⚠️ 額度用完或請求太頻繁，請稍後再試。');
+    else testOut('bad', head + `❌ 試推演失敗（${r2.status}）${esc((await errStatus(r2)).slice(0, 80))}`);
+  } catch (e) {
+    testOut('bad', window.claude ? '❌ 連不到 Google：Claude Artifact 不允許頁面連到外部網站，請下載 .html 檔或用自己的網站開啟後再測試。' : '❌ 連不到 Google：請確認網路連線；部分 App 內建瀏覽器會擋外部連線，可改用 Safari 或 Chrome。');
+  } finally { btn.disabled = false; btn.textContent = '測試 Key'; }
+});
+$('gemModelChips').addEventListener('click', e => { const m = e.target.closest('button[data-m]'); if (m) { $('gemModel').value = m.dataset.m; $('gemModel').focus(); } });
 $('gemClear').addEventListener('click', async () => {
   gemini.key = ''; $('gemKey').value = '';
   try { localStorage.removeItem(LS_KEY); } catch (err) { /* 忽略 */ }
