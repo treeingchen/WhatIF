@@ -4,7 +4,7 @@
 
 輸入任何東西，例如「摩擦力」「蜜蜂」「月球」「網際網路」「香菜」，看它從世界上消失之後，地球、城市、森林和你的小房間會發生什麼連鎖反應。
 
-**▶ 線上試玩：<https://treeingchen.github.io/whatif/>**
+**▶ 線上試玩：<https://treeingchen.github.io/WhatIF/>**
 
 ---
 
